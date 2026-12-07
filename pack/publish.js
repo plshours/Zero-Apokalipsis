@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // ============================================================================
 // pack/publish.js — публикация собранного пакета в GitHub Releases
-//   порядок важен: сначала все части и дельта-файлы, манифест — последним,
-//   чтобы клиент никогда не увидел манифест со ссылками на отсутствующие ассеты.
+//   * параллельная заливка (по умолчанию 3 потока — один поток GitHub режет)
+//   * уже загруженные ассеты того же размера пропускаются (докачка после обрыва)
+//   * манифест — последним, чтобы клиент не увидел битые ссылки
 //
-//   node pack/publish.js --config pack/pack.json [--dry-run] [--only parts|delta|manifest]
+//   node pack/publish.js [--dry-run] [--jobs 3] [--only parts|delta|manifest]
 // ============================================================================
-
 const fs = require("fs");
 const path = require("path");
 const { spawn } = require("child_process");
@@ -22,12 +22,12 @@ function parseArgs(argv) {
   return out;
 }
 
-function run(cmd, args, opts = {}) {
+function run(cmd, args) {
   return new Promise((resolve) => {
     const child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     let out = "", err = "";
-    child.stdout.on("data", (d) => { out += d.toString(); if (opts.onStdout) opts.onStdout(d.toString()); });
-    child.stderr.on("data", (d) => { err += d.toString(); if (opts.onStderr) opts.onStderr(d.toString()); });
+    child.stdout.on("data", (d) => { out += d.toString(); });
+    child.stderr.on("data", (d) => { err += d.toString(); });
     child.on("error", (e) => resolve({ code: -1, out, err: e.message }));
     child.on("close", (code) => resolve({ code, out, err }));
   });
@@ -40,37 +40,41 @@ function human(bytes) {
   return `${v.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
 }
 
-async function ensureRelease(repo, tag, title, notes) {
-  const view = await run("gh", ["release", "view", tag, "--repo", repo, "--json", "tagName"]);
-  if (view.code === 0) return { created: false };
-  const created = await run("gh", [
-    "release", "create", tag,
-    "--repo", repo,
-    "--title", title,
-    "--notes", notes || "Client pack",
-    "--latest"
-  ]);
-  if (created.code !== 0) throw new Error(`gh release create: ${created.err || created.out}`);
-  return { created: true };
+function hms(sec) {
+  sec = Math.max(0, Math.round(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return h ? `${h}ч ${m}м` : m ? `${m}м ${s}с` : `${s}с`;
 }
 
-async function uploadAsset(repo, tag, absPath, assetName, attempt = 1) {
-  const started = Date.now();
-  const res = await run("gh", [
-    "release", "upload", tag, absPath,
-    `--repo`, repo,
-    "--clobber"
-  ]);
-  if (res.code === 0) {
-    const secs = Math.max(1, (Date.now() - started) / 1000);
-    const mb = fs.statSync(absPath).size / (1024 * 1024);
-    return { ok: true, assetName, seconds: secs, mbps: mb / secs };
+async function listAssets(repo, tag) {
+  const res = await run("gh", ["release", "view", tag, "--repo", repo, "--json", "assets"]);
+  if (res.code !== 0) return new Map();
+  try {
+    return new Map((JSON.parse(res.out).assets || []).map((a) => [a.name, a.size]));
+  } catch (_) {
+    return new Map();
   }
-  if (attempt < 3) {
+}
+
+async function ensureRelease(repo, tag, title, notes) {
+  const view = await run("gh", ["release", "view", tag, "--repo", repo, "--json", "tagName"]);
+  if (view.code === 0) return false;
+  const created = await run("gh", ["release", "create", tag, "--repo", repo, "--title", title, "--notes", notes || "Client pack", "--latest"]);
+  if (created.code !== 0) throw new Error(`gh release create: ${created.err || created.out}`);
+  return true;
+}
+
+async function uploadAsset(repo, tag, absPath) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const started = Date.now();
+    const res = await run("gh", ["release", "upload", tag, absPath, "--repo", repo, "--clobber"]);
+    if (res.code === 0) {
+      const secs = Math.max(0.5, (Date.now() - started) / 1000);
+      return { ok: true, secs, mb: fs.statSync(absPath).size / 1048576 };
+    }
+    if (attempt === 3) return { ok: false, error: (res.err || res.out).trim().slice(0, 300) };
     await new Promise((r) => setTimeout(r, 2000 * attempt));
-    return uploadAsset(repo, tag, absPath, assetName, attempt + 1);
   }
-  return { ok: false, assetName, error: (res.err || res.out).trim().slice(0, 400) };
 }
 
 async function main() {
@@ -79,65 +83,86 @@ async function main() {
   const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
   const outDir = path.resolve(cfg.outDir, cfg.version);
   const publish = JSON.parse(fs.readFileSync(path.join(outDir, "publish.json"), "utf8"));
+  const jobs = Math.max(1, parseInt(args.jobs || "3", 10));
 
   const src = path.resolve(cfg.source);
   const resolveDelta = (item) => {
+    const staged = path.join(outDir, item.asset);
+    if (fs.existsSync(staged)) return staged;
     for (const extra of cfg.extraSources || []) {
       if (item.path.startsWith(extra.to + "/")) return path.join(path.resolve(extra.from), item.path.slice(extra.to.length + 1));
     }
     return path.join(src, item.path);
   };
 
+  const partItems = publish.parts.map((p) => ({ asset: p.asset, abs: p.abs, bytes: p.bytes, kind: "part" }));
+  const deltaItems = publish.delta.map((d) => ({ asset: d.asset, abs: resolveDelta(d), bytes: d.bytes, kind: "delta" }))
+    .filter((d) => fs.existsSync(d.abs));
+  const manifestItem = { asset: "modpack_manifest.json", abs: publish.manifest, bytes: fs.statSync(publish.manifest).size, kind: "manifest" };
+
+  const totalBytes = [...partItems, ...deltaItems].reduce((s, x) => s + x.bytes, 0);
   console.log(`repo:  ${cfg.repo}`);
   console.log(`tag:   ${cfg.tag}`);
-  console.log(`parts: ${publish.parts.length} (${human(publish.parts.reduce((s, p) => s + p.bytes, 0))})`);
-  console.log(`delta: ${publish.delta.length} (${human(publish.delta.reduce((s, d) => s + d.bytes, 0))})`);
+  console.log(`parts: ${partItems.length} · delta: ${deltaItems.length} · потоков: ${jobs} · объём: ${human(totalBytes)}`);
 
   if (args["dry-run"]) {
-    for (const p of publish.parts) console.log(`  + ${p.asset}  ${human(p.bytes)}`);
-    for (const d of publish.delta) console.log(`  + ${d.asset}  ${human(d.bytes)}  ← ${d.path}`);
-    console.log(`  + modpack_manifest.json`);
+    for (const it of [...partItems, ...deltaItems, manifestItem]) console.log(`  + ${it.asset}  ${human(it.bytes)}`);
     return;
   }
 
-  const rel = await ensureRelease(cfg.repo, cfg.tag, cfg.title, cfg.notes);
-  console.log(rel.created ? "релиз создан" : "релиз уже существует");
+  const created = await ensureRelease(cfg.repo, cfg.tag, cfg.title, cfg.notes);
+  console.log(created ? "релиз создан" : "релиз уже существует");
 
-  const only = args.only ? String(args.only) : null;
-  const results = [];
+  const existing = await listAssets(cfg.repo, cfg.tag);
+  if (existing.size) console.log(`в релизе уже ${existing.size} ассетов — совпадающие по размеру пропущу`);
 
-  if (!only || only === "parts") {
-    for (const p of publish.parts) {
-      process.stdout.write(`↑ ${p.asset} (${human(p.bytes)}) ... `);
-      const r = await uploadAsset(cfg.repo, cfg.tag, p.abs, p.asset);
-      results.push(r);
-      console.log(r.ok ? `ok ${r.seconds.toFixed(0)}s (${r.mbps.toFixed(1)} МБ/с)` : `ОШИБКА: ${r.error}`);
-      if (!r.ok) throw new Error(`Не загрузилась часть ${p.asset}: ${r.error}`);
+  const queue = (!args.only || args.only === "parts" || args.only === "delta")
+    ? [...(args.only === "delta" ? [] : partItems), ...(args.only === "parts" ? [] : deltaItems)]
+    : [];
+
+  let doneBytes = 0;
+  let doneCount = 0;
+  const startedAt = Date.now();
+  const failures = [];
+
+  async function worker(item) {
+    const size = fs.existsSync(item.abs) ? fs.statSync(item.abs).size : -1;
+    if (existing.get(item.asset) === size) {
+      doneBytes += item.bytes; doneCount++;
+      console.log(`= ${item.asset} — уже в релизе`);
+      return;
     }
+    const r = await uploadAsset(cfg.repo, cfg.tag, item.abs);
+    if (!r.ok) {
+      failures.push(item.asset);
+      console.log(`✗ ${item.asset}: ${r.error}`);
+      return;
+    }
+    doneBytes += item.bytes; doneCount++;
+    const elapsed = (Date.now() - startedAt) / 1000;
+    const rate = doneBytes / 1048576 / Math.max(1, elapsed);
+    const left = (totalBytes - doneBytes) / 1048576 / Math.max(0.05, rate);
+    console.log(`↑ ${item.asset.padEnd(34)} ${human(item.bytes).padStart(9)}  ${(r.mb / r.secs).toFixed(2)} МБ/с  [${doneCount}/${queue.length}] осталось ~${hms(left)}`);
   }
 
-  if (!only || only === "delta") {
-    for (const d of publish.delta) {
-      const staged = path.join(outDir, d.asset);
-      const abs = fs.existsSync(staged) ? staged : resolveDelta(d);
-      if (!fs.existsSync(abs)) { console.log(`! пропуск ${d.path} — файла нет`); continue; }
-      process.stdout.write(`↑ ${d.asset} (${human(d.bytes)}) ... `);
-      const r = await uploadAsset(cfg.repo, cfg.tag, abs, d.asset);
-      results.push(r);
-      console.log(r.ok ? "ok" : `ОШИБКА: ${r.error}`);
+  let cursor = 0;
+  await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async () => {
+    while (cursor < queue.length) {
+      const item = queue[cursor++];
+      await worker(item);
     }
-  }
+  }));
 
-  if (!only || only === "manifest") {
-    process.stdout.write(`↑ modpack_manifest.json ... `);
-    const r = await uploadAsset(cfg.repo, cfg.tag, publish.manifest, "modpack_manifest.json");
-    results.push(r);
-    console.log(r.ok ? "ok" : `ОШИБКА: ${r.error}`);
+  if (failures.length) throw new Error(`не залились: ${failures.join(", ")}`);
+
+  if (!args.only || args.only === "manifest") {
+    const r = await uploadAsset(cfg.repo, cfg.tag, manifestItem.abs);
+    console.log(r.ok ? "↑ modpack_manifest.json — манифест обновлён" : `✗ манифест: ${r.error}`);
     if (!r.ok) throw new Error("манифест не загрузился");
   }
 
-  const totalMb = results.filter((r) => r.ok).reduce((s, r) => s + (r.mbps || 0), 0);
-  console.log(`готово: ${results.filter((r) => r.ok).length}/${results.length} ассетов`);
+  const totalSec = (Date.now() - startedAt) / 1000;
+  console.log(`готово: ${doneCount}/${queue.length} за ${hms(totalSec)}, средняя ${(doneBytes / 1048576 / Math.max(1, totalSec)).toFixed(2)} МБ/с`);
   console.log(`ссылка: https://github.com/${cfg.repo}/releases/tag/${cfg.tag}`);
 }
 

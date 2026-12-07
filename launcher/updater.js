@@ -415,40 +415,13 @@ class PackUpdater {
       const meta = partById.get(partId);
       if (!meta) continue;
       index++;
-      const zipPath = path.join(this.cacheDir, meta.name);
       const prefix = partsToGet.length > 1 ? `[${index}/${partsToGet.length}] ` : "";
-      const needDownload = !(fs.existsSync(zipPath) && sha256FileSync(zipPath) === meta.sha256);
-
-      if (needDownload) {
-        await this.download(
-          this.withMirrors(meta.name),
-          zipPath, meta.sha256, meta.size,
-          `${prefix}Часть «${partId}» (${human(meta.size)})`
-        );
-      }
-      await this.extractZip(zipPath, this.installDir, `${prefix}${partId}`);
-      try { fs.unlinkSync(zipPath); } catch (_) {}
-
-      // обновляем state по факту распаковки этой части
-      const st = this.readState();
-      st.schema = 2;
-      st.parts = st.parts || {};
-      st.parts[partId] = meta.sha256;
-      st.files = st.files || {};
-      for (const f of m.files) {
-        if (f.part !== partId) continue;
-        const rel = safeRel(f.path);
-        if (!rel) continue;
-        st.files[rel] = { size: f.size, sha256: f.sha256, mtimeMs: Date.now() };
-      }
-      st.version = m.version;
-      st.tag = m.tag;
-      st.installedAt = new Date().toISOString();
-      this.writeState(st);
+      await this.applyPart(meta, prefix);
     }
 
-    // 2) персональные файлы (дельта)
+    // 2) персональные файлы (дельта); не скачался — берём всю его часть
     const directFiles = p.files.filter((f) => f.url);
+    const fallbackParts = new Set();
     index = 0;
     for (const f of directFiles) {
       if (this.cancelled) throw new Error("отменено");
@@ -456,15 +429,31 @@ class PackUpdater {
       if (!rel) continue;
       index++;
       const dst = path.join(this.installDir, rel);
-      await this.download(
-        [...this.withMirrors(path.basename(f.url)), f.url],
-        dst, f.sha256, f.size,
-        `Файл «${rel}» (${index}/${directFiles.length})`
-      );
+      try {
+        await this.download(
+          [...this.withMirrors(path.basename(f.url)), f.url],
+          dst, f.sha256, f.size,
+          `Файл «${rel}» (${index}/${directFiles.length})`
+        );
+      } catch (err) {
+        if (!f.part) throw err;
+        // релиз мог не принять файл (пустой/битый ассет) — лечим целой частью
+        fallbackParts.add(f.part);
+        this.emit({ phase: "download", label: `«${rel}» недоступен отдельно — беру часть ${f.part}`, percent: 0 });
+        continue;
+      }
       const st = this.readState();
       const s = statOrNull(dst);
       st.files[rel] = { size: f.size, sha256: f.sha256, mtimeMs: s ? s.mtimeMs : Date.now() };
       this.writeState(st);
+    }
+
+    let fallbackIndex = 0;
+    for (const partId of fallbackParts) {
+      const meta = partById.get(partId);
+      if (!meta) continue;
+      fallbackIndex++;
+      await this.applyPart(meta, `[${fallbackIndex}/${fallbackParts.size}] `);
     }
 
     // 3) удаление лишнего
@@ -508,8 +497,41 @@ class PackUpdater {
     return { ok: true, updated: true, version: m.version, mode: p.mode, changedFiles: p.changed };
   }
 
-  withMirrors(assetName) {
-    const list = [];
+  /** скачать и распаковать одну часть, обновить состояние её файлов */
+  async applyPart(meta, prefix) {
+    const m = this.manifest;
+    const zipPath = path.join(this.cacheDir, meta.name);
+    const needDownload = !(fs.existsSync(zipPath) && sha256FileSync(zipPath) === meta.sha256);
+    if (needDownload) {
+      await this.download(
+        this.withMirrors(meta.name),
+        zipPath, meta.sha256, meta.size,
+        `${prefix}Часть «${meta.part}» (${human(meta.size)})`
+      );
+    }
+    await this.extractZip(zipPath, this.installDir, `${prefix}${meta.part}`);
+    try { fs.unlinkSync(zipPath); } catch (_) {}
+
+    const st = this.readState();
+    st.schema = 2;
+    st.parts = st.parts || {};
+    st.parts[meta.part] = meta.sha256;
+    st.files = st.files || {};
+    for (const f of m.files) {
+      if (f.part !== meta.part) continue;
+      const rel = safeRel(f.path);
+      if (!rel) continue;
+      const s = statOrNull(path.join(this.installDir, rel));
+      st.files[rel] = { size: f.size, sha256: f.sha256, mtimeMs: s ? s.mtimeMs : Date.now() };
+    }
+    if (!st.version) st.version = m.version;
+    st.tag = m.tag;
+    st.installedAt = st.installedAt || new Date().toISOString();
+    this.writeState(st);
+    return zipPath;
+  }
+
+  withMirrors(assetName) {    const list = [];
     if (this.mirrorBase) list.push(this.mirrorBase + "/" + assetName);
     for (const base of (this.manifest && this.manifest.mirrors) || []) {
       if (!base) continue;

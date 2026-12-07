@@ -216,7 +216,7 @@ function main() {
 
   const manifestFiles = files.map((f) => {
     const entry = { path: f.path, size: f.size, sha256: f.sha256, part: partOfFile.get(f.path) };
-    const deltaEligible = matchAny(deltaGlobs, f.path) && f.size <= cfg.deltaMaxBytes;
+    const deltaEligible = matchAny(deltaGlobs, f.path) && f.size > 0 && f.size <= cfg.deltaMaxBytes;
     if (deltaEligible) {
       entry.asset = `f_${f.sha256.slice(0, 12)}_${path.basename(f.path).replace(/[^A-Za-z0-9._-]/g, "_")}`;
       entry.url = `${base}/${entry.asset}`;
