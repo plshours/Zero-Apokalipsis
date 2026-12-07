@@ -1,0 +1,24 @@
+{
+  "project": "dead-horizon-rp",
+  "repo": "plshours/Zero-Apokalipsis",
+  "tag": "v2.0.0-client",
+  "version": "2.0.0",
+  "title": "DEAD HORIZON RP — Client Pack v2.0.0 (ZOMBI_CLIENT, split by parts)",
+  "notes": "Полный клиент DEAD HORIZON RP: GTA SA 1.0 US + SA-MP 0.3.7 + CEF HUD. Разбит на zip-части, у каждого файла sha256, дельта-обновление в лаунчере.",
+  "source": "D:/dh-pack/extract/ZOMBI_CLIENT",
+  "extraSources": [],
+  "outDir": "D:/dh-pack/out",
+  "maxPartBytes": 1900000000,
+  "exclude": ["*.log", "*.dmp", "cef/cache/**", "cef/.dh_state.json", "*.part"],
+  "deltaGlobs": [
+    "*.exe", "*.asi", "*.dll", "*.ini", "*.cfg", "*.saa", "*.ttf",
+    "SAMP/**", "cef/assets/**"
+  ],
+  "deltaMaxBytes": 33554432,
+  "legacyZip": {
+    "url": "https://github.com/plshours/Zero-Apokalipsis/releases/download/v1.0.7-modpack/dead_horizon_modpack.zip",
+    "sha256": "36fb820c9ff0da12d438841917eb82b8f6f3c7e7a0d7bb696f1377b3922f0e05",
+    "sizeBytes": 3225099
+  },
+  "components": []
+}

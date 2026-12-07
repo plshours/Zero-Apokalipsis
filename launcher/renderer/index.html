@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>ЗОНБЭ ГЭТЭА 6 — Zombi Launcher</title>
+  <link rel="stylesheet" href="launcher.css" />
+</head>
+<body>
+  <!-- Широкая верхняя панель навигации (без громоздкого сайдбара) -->
+  <header class="topbar">
+    <div class="tb-left">
+      <div class="brand-mark">
+        <img src="zombi_logo.png" alt="ZOMBI" style="width:36px;height:36px;border-radius:50%;object-fit:cover;box-shadow:0 0 8px rgba(255,40,140,0.45);" />
+        <div class="brand-txt">
+          <strong>ЗОНБЭ ГЭТЭА 6</strong>
+          <span>AKA THE ZERO OUDEN REI • 0.3.7</span>
+        </div>
+      </div>
+
+      <nav class="top-nav">
+        <button class="nav-tab active" data-tab="play" onclick="switchTab('play')">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7z"/></svg>
+          <span>Играть</span>
+        </button>
+        <button class="nav-tab" data-tab="settings" onclick="switchTab('settings')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Зависимости и ремонт</span>
+          <span id="nav-deps-badge" class="nav-badge hidden">0</span>
+        </button>
+        <button class="nav-tab" data-tab="cef" onclick="switchTab('cef')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          <span>Предпросмотр CEF</span>
+        </button>
+      </nav>
+    </div>
+
+    <div class="tb-right">
+      <div class="srv-pill">
+        <span id="srv-dot" class="srv-dot offline"></span>
+        <span id="srv-status" class="srv-st">ПРОВЕРКА</span>
+        <span class="srv-sep"></span>
+        <span class="srv-val"><b id="srv-players">0 / 100</b></span>
+        <span class="srv-sep"></span>
+        <span id="srv-ping" class="srv-ping">-- ms</span>
+      </div>
+
+      <div class="win-controls">
+        <button class="win-btn" title="Свернуть" onclick="window.launcherApi.minimize()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+        <button class="win-btn close" title="Закрыть" onclick="window.launcherApi.close()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Всплывающее уведомление -->
+  <div id="toast-box" class="toast hidden"></div>
+
+  <!-- ====================================================================== -->
+  <!-- ОСНОВНАЯ ОБЛАСТЬ (1280x720 WIDESCREEN)                                 -->
+  <!-- ====================================================================== -->
+  <main class="stage">
+    <!-- ВКЛАДКА 1: ГЛАВНАЯ -->
+    <section id="tab-play" class="view active">
+      <div class="hero-canvas">
+        <div class="hero-map-bg"></div>
+        <div class="hero-overlay"></div>
+
+        <div class="hero-body">
+          <div class="hero-left">
+            <div class="hero-eyebrow">РЕЖИСЁРСКАЯ ВЕРСИЯ • AKA THE ZERO OUDEN REI</div>
+            <h1>ЗОНБЭ ГЭТЭА 6<br/><span>LOS SANTOS</span></h1>
+            <p class="hero-lead">
+              Полностью переработанный движок выживания на базе SA-MP 0.3.7 и Chromium CEF:
+              орды из 76+ ИИ-зомби, осада укреплённых баз, оружейные посты и собственный матовый интерфейс.
+            </p>
+
+            <div class="feature-strip">
+              <div class="feat-card">
+                <div class="feat-k">ОРДА И БАЗЫ</div>
+                <div class="feat-v">76+ зомби и стройка</div>
+                <div class="feat-d">Стены, броневорота (ALT), вышки и костры с сохранением в MySQL.</div>
+              </div>
+              <div class="feat-card">
+                <div class="feat-k">АРСЕНАЛ</div>
+                <div class="feat-v">3 оружейных поста</div>
+                <div class="feat-d">Першинг, Ammu-Nation Маркет и Уиллоуфилд — 10 видов оружия и броня.</div>
+              </div>
+              <div class="feat-card">
+                <div class="feat-k">ИНТЕРФЕЙС</div>
+                <div class="feat-v">Матовый CEF и чат</div>
+                <div class="feat-d">HUD без неона, 60 FPS миникарта, КПК (N) и чат с 16 SVG-смайлами.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="hero-right">
+            <div class="telemetry-card">
+              <div class="tel-head">
+                <span>СЕРВЕР ПОДКЛЮЧЕНИЯ</span>
+                <span class="tel-ip">5.182.4.101:8193</span>
+              </div>
+              <div class="tel-bar-wrap">
+                <div class="tel-bar-lbl">
+                  <span>Заполненность слотов</span>
+                  <b id="srv-slots-pct">0%</b>
+                </div>
+                <div class="tel-bar"><div id="srv-bar" class="tel-fill" style="width:0%"></div></div>
+              </div>
+              <div class="tel-rows">
+                <div><span>Режим</span><b>Zombie Survival RP</b></div>
+                <div><span>Клиент</span><b>SA-MP 0.3.7-R3 + CEF 89</b></div>
+                <div><span>Локальный UI</span><b>127.0.0.1:27915</b></div>
+                <div><span>Управление</span><b>T Чат • N КПК • Y Рюкзак</b></div>
+              </div>
+              <button class="tel-btn" onclick="switchTab('settings')">Проверить файлы и зависимости</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Нижняя полноширинная док-панель запуска (1280px) -->
+      <footer class="launch-dock">
+        <div class="dock-nick">
+          <label for="inp-nick">RP-НИКНЕЙМ</label>
+          <div class="nick-input-wrap">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z"/></svg>
+            <input id="inp-nick" type="text" placeholder="Fill_Paolini" maxlength="20" />
+          </div>
+        </div>
+
+        <div class="dock-center">
+          <div id="dock-status-wrap" class="dock-status-wrap">
+            <div id="play-deps-hint" class="dock-hint">Проверка целостности клиента...</div>
+            <div class="dock-sub-links">
+              <button type="button" onclick="handleInstallDep('drivers', true)">Установить драйверы</button>
+              <span>•</span>
+              <button type="button" onclick="handleRepairGame('quick')">Быстрая починка</button>
+              <span>•</span>
+              <button type="button" onclick="switchTab('settings')">Все зависимости</button>
+              <span>•</span>
+              <button type="button" onclick="handleOpenGta()">Папка игры</button>
+            </div>
+          </div>
+
+          <div id="dock-progress-wrap" class="dock-progress hidden">
+            <div class="dp-top">
+              <span id="dl-label" class="dp-label">Загрузка...</span>
+              <span id="dl-stats" class="dp-stats">0.0 / 0.0 МБ • 0.0 МБ/с</span>
+              <b id="dl-pct" class="dp-pct">0%</b>
+              <button id="btn-dl-cancel" class="dp-cancel" onclick="handleCancelDeps()">Отмена</button>
+            </div>
+            <div class="dp-track"><div id="dl-fill" class="dp-fill" style="width:0%"></div></div>
+          </div>
+        </div>
+
+        <button id="btn-play" class="dock-play-btn" onclick="handlePrimaryAction()">
+          <span id="btn-play-title">ИГРАТЬ</span>
+          <small id="btn-play-sub">5.182.4.101:8193</small>
+        </button>
+      </footer>
+    </section>
+
+    <!-- ВКЛАДКА 2: ЗАВИСИМОСТИ И РЕМОНТ (ШИРОКАЯ 2-КОЛОНОЧНАЯ СЕТКА) -->
+    <section id="tab-settings" class="view">
+      <div class="deps-shell">
+        <div class="deps-header">
+          <div>
+            <h2>Зависимости клиента и ремонт игры</h2>
+            <p>Автоматическая проверка и загрузка SA-MP 0.3.7-R3, ASI Loader, CEF 89, драйверов DirectX / VC++ и модулей DEAD HORIZON.</p>
+          </div>
+          <div class="deps-top-actions">
+            <button id="btn-install-all" class="act-btn primary" onclick="handleInstallAllDeps()">Скачать все зависимости</button>
+            <button class="act-btn" onclick="handleRepairGame('quick')">Обычная починка</button>
+            <button class="act-btn warn" onclick="handleRepairGame('deep')">Глубокая починка CEF</button>
+            <button class="act-btn" onclick="handleInstallDep('drivers', true)">Установить драйверы (VC++ / DX9)</button>
+          </div>
+        </div>
+
+        <div class="path-strip">
+          <span class="path-lbl">ПАПКА GTA SA</span>
+          <input id="inp-gta-path" type="text" readonly />
+          <button class="act-btn primary" onclick="handleAutoFindGta()">Найти GTA</button>
+          <button class="act-btn" onclick="handlePickGta()">Выбрать папку</button>
+          <button class="act-btn" onclick="handleOpenGta()">Открыть</button>
+          <button class="act-btn" onclick="handleRefreshDeps()">Перепроверить</button>
+        </div>
+
+        <div class="legal-strip">
+          <span><b>Юридическая чистота:</b> DEAD HORIZON RP — независимая модификация (аналогично MTA:SA / open.mp). Лаунчер <b>не распространяет</b> файлы GTA San Andreas — используется собственная копия игры на ПК. С GitHub (<code>plshours/Zero-Apokalipsis</code>) загружается только оригинальный мод-пак и открытые зависимости.</span>
+        </div>
+
+        <!-- Дублирующий широкий прогресс-бар для вкладки зависимостей -->
+        <div id="deps-progress-box" class="deps-progress hidden">
+          <div class="dp-top">
+            <span id="dl-label-2" class="dp-label">Загрузка...</span>
+            <span id="dl-stats-2" class="dp-stats">0.0 / 0.0 МБ • 0.0 МБ/с</span>
+            <b id="dl-pct-2" class="dp-pct">0%</b>
+            <button class="dp-cancel" onclick="handleCancelDeps()">Отмена</button>
+          </div>
+          <div class="dp-track"><div id="dl-fill-2" class="dp-fill" style="width:0%"></div></div>
+        </div>
+
+        <div id="deps-list" class="deps-grid"></div>
+      </div>
+    </section>
+
+    <!-- ВКЛАДКА 3: ПРЕДПРОСМОТР CEF (ШИРОКИЙ 16:9 ЭКРАН) -->
+    <section id="tab-cef" class="view">
+      <div class="cef-shell">
+        <div class="cef-bar">
+          <div>
+            <h2>Предпросмотр игровых CEF-интерфейсов</h2>
+            <span>Живой локальный сервер: <code>http://127.0.0.1:27915/index.html</code></span>
+          </div>
+          <button class="act-btn" onclick="reloadCefPreview()">Обновить превью</button>
+        </div>
+        <div class="cef-viewport">
+          <iframe id="cef-preview-frame" src="" frameborder="0"></iframe>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="launcher.js"></script>
+</body>
+</html>

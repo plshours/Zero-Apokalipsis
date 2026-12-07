@@ -1,0 +1,59 @@
+{
+  "name": "dead-horizon-launcher",
+  "version": "2.0.0",
+  "description": "Фирменный лаунчер DEAD HORIZON RP (SA-MP 0.3.7 + CEF)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win portable"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "electron": "^32.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "ru.zombigta6.launcher",
+    "productName": "ZombiLauncher",
+    "directories": {
+      "output": "dist"
+    },
+    "portable": {
+      "artifactName": "ZombiLauncher.exe"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "samp_query.js",
+      "deps_manager.js",
+      "updater.js",
+      "client_manifest.json",
+      "renderer/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "../cef_ui",
+        "to": "cef_ui",
+        "filter": [
+          "**/*",
+          "!loading_bg.jpg",
+          "!tools/**"
+        ]
+      },
+      {
+        "from": "../cef_binaries",
+        "to": "cef_binaries",
+        "filter": [
+          "**/*",
+          "!cef.so",
+          "!cef_runtime.zip"
+        ]
+      }
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": "portable",
+      "signAndEditExecutable": false
+    }
+  }
+}
