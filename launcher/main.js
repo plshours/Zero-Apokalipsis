@@ -16,6 +16,18 @@ const SERVER_PORT = 8193;
 const CEF_HTTP_PORT = Number(process.env.DH_CEF_PORT || 27915);
 
 const CONFIG_PATH = path.join(app.getPath("userData"), "launcher-config.json");
+const CRASH_LOG = path.join(app.getPath("userData"), "crash.log");
+
+// Тихая смерть лаунчера не должна быть тихой: пишем причину в crash.log
+function logCrash(tag, detail) {
+  try {
+    fs.appendFileSync(CRASH_LOG, `[${new Date().toISOString()}] ${tag}: ${detail}\n`, "utf8");
+  } catch (_) {}
+}
+
+process.on("uncaughtException", (e) => logCrash("uncaughtException", (e && e.stack) || String(e)));
+process.on("unhandledRejection", (e) => logCrash("unhandledRejection", (e && e.stack) || String(e)));
+
 
 function getResourcePath(rel) {
   if (app.isPackaged) {
@@ -204,6 +216,9 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  app.on("render-process-gone", (_e, wc, details) => logCrash("render-process-gone", JSON.stringify(details)));
+  app.on("child-process-gone", (_e, details) => logCrash("child-process-gone", JSON.stringify(details)));
+  app.on("before-quit", () => logCrash("before-quit", "приложение выходит"));
   startLocalCefServer();
   createWindow();
 
@@ -351,6 +366,7 @@ app.whenReady().then(() => {
 });
 
 app.on("window-all-closed", () => {
+  logCrash("window-all-closed", "все окна закрыты — выходим");
   if (cefServer) {
     try { cefServer.close(); } catch (_) {}
   }

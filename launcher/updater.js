@@ -326,8 +326,8 @@ class PackUpdater {
   }
 
   // --- планирование ----------------------------------------------------------
-  /** сравнение локального состояния с манифестом */
-  plan({ deep = false } = {}) {
+  /** сравнение локального состояния с манифестом (хэши считаются асинхронно — окно не виснет) */
+  async plan({ deep = false } = {}) {
     const m = this.manifest;
     const st = this.state;
     const installed = Boolean(st.version) && Boolean(st.files) && Object.keys(st.files).length > 0;
@@ -349,6 +349,8 @@ class PackUpdater {
     const actions = { files: [], parts: new Set(), deletes: [] };
 
     let changed = 0;
+    let checked = 0;
+    const total = m.files.length;
     for (const f of m.files) {
       const rel = safeRel(f.path);
       if (!rel) continue;
@@ -356,11 +358,14 @@ class PackUpdater {
       const s = statOrNull(abs);
       const local = st.files[rel];
       if (!s || !s.isFile()) { actions.files.push(f); changed++; continue; }
-      if (local && local.size === s.size && local.sha256 === f.sha256 && !deep) continue;
-      if (local && local.size === f.size && local.mtimeMs && Math.abs(s.mtimeMs - local.mtimeMs) < 1000 && !deep) continue;
+      if (!deep && local && local.size === s.size && local.sha256 === f.sha256) continue;
       if (s.size !== f.size) { actions.files.push(f); changed++; continue; }
       if (deep || !local || local.sha256 !== f.sha256) {
-        const actual = sha256FileSync(abs);
+        checked++;
+        if (checked % 8 === 0 || checked === 1) {
+          this.emit({ phase: "check", label: `Сверка файлов (${checked}/${total})`, percent: Math.min(99, Math.round((checked / total) * 100)) });
+        }
+        const actual = await sha256File(abs);
         if (actual !== f.sha256) { actions.files.push(f); changed++; }
       }
     }
@@ -389,15 +394,15 @@ class PackUpdater {
     const m = this.manifest;
 
     this.emit({ phase: "check", label: `Проверка версии ${m.version}`, percent: 0 });
-    const p = this.plan({ deep });
+    const parts = m.parts || [];
+    const partById = new Map(parts.map((x) => [x.part, x]));
+    const p = await this.plan({ deep });
     if (p.mode === "none") {
       this.emit({ phase: "done", label: `Клиент актуален (${m.version})`, percent: 100 });
       return { ok: true, updated: false, version: m.version };
     }
 
     fs.mkdirSync(this.cacheDir, { recursive: true });
-    const parts = m.parts || [];
-    const partById = new Map(parts.map((x) => [x.part, x]));
     const totalNeed = (p.mode === "install" ? parts : p.parts.map((id) => partById.get(id)).filter(Boolean))
       .reduce((s, x) => s + x.size, 0)
       + p.files.filter((f) => f.url).reduce((s, f) => s + (f.size || 0), 0);
@@ -501,8 +506,8 @@ class PackUpdater {
   async applyPart(meta, prefix) {
     const m = this.manifest;
     const zipPath = path.join(this.cacheDir, meta.name);
-    const needDownload = !(fs.existsSync(zipPath) && sha256FileSync(zipPath) === meta.sha256);
-    if (needDownload) {
+    const cachedOk = fs.existsSync(zipPath) && (await sha256File(zipPath)) === meta.sha256;
+    if (!cachedOk) {
       await this.download(
         this.withMirrors(meta.name),
         zipPath, meta.sha256, meta.size,
