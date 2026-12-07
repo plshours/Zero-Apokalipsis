@@ -2,9 +2,10 @@
   "version": "2.0.0",
   "name": "DEAD HORIZON RP — Client Pack (schema 2)",
   "packManifest": [
-    "https://github.com/plshours/Zero-Apokalipsis/releases/latest/download/modpack_manifest.json",
-    "https://github.com/plshours/Zero-Apokalipsis/releases/download/v2.0.0-client/modpack_manifest.json"
+    "https://github.com/plshours/Zero-Apokalipsis/releases/download/manifest/modpack_manifest.json",
+    "https://github.com/plshours/Zero-Apokalipsis/releases/download/v2.0.0-client/modpack_manifest.json",
+    "https://github.com/plshours/Zero-Apokalipsis/releases/latest/download/modpack_manifest.json"
   ],
-  "modpackManifestUrl": "https://github.com/plshours/Zero-Apokalipsis/releases/latest/download/modpack_manifest.json",
-  "note": "Манифест schema 2: части клиента, sha256 каждого файла, дельта-обновление и компоненты."
+  "modpackManifestUrl": "https://github.com/plshours/Zero-Apokalipsis/releases/download/manifest/modpack_manifest.json",
+  "note": "Манифест schema 2: части клиента, sha256 каждого файла, дельта-обновление, компоненты, cleanup. Первый адрес — стабильный указатель (тег manifest), остальные — запасные."
 }

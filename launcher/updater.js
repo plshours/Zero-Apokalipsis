@@ -396,6 +396,22 @@ class PackUpdater {
     this.emit({ phase: "check", label: `Проверка версии ${m.version}`, percent: 0 });
     const parts = m.parts || [];
     const partById = new Map(parts.map((x) => [x.part, x]));
+
+    // 0) устаревшие файлы прошлых сборок: в манифесте их нет, но они ломают игру
+    for (const rel of m.cleanup || []) {
+      const safe = safeRel(rel);
+      if (!safe) continue;
+      const abs = path.join(this.installDir, safe);
+      try {
+        if (fs.existsSync(abs)) {
+          fs.unlinkSync(abs);
+          this.emit({ phase: "check", label: `Удалён устаревший ${safe}`, percent: 0 });
+          const st0 = this.readState();
+          if (st0.files && st0.files[safe]) { delete st0.files[safe]; this.writeState(st0); }
+        }
+      } catch (_) {}
+    }
+
     const p = await this.plan({ deep });
     if (p.mode === "none") {
       this.emit({ phase: "done", label: `Клиент актуален (${m.version})`, percent: 100 });
@@ -403,6 +419,7 @@ class PackUpdater {
     }
 
     fs.mkdirSync(this.cacheDir, { recursive: true });
+
     const totalNeed = (p.mode === "install" ? parts : p.parts.map((id) => partById.get(id)).filter(Boolean))
       .reduce((s, x) => s + x.size, 0)
       + p.files.filter((f) => f.url).reduce((s, f) => s + (f.size || 0), 0);

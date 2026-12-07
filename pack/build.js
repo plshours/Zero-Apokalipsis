@@ -243,6 +243,7 @@ function main() {
     totalFiles: files.length,
     parts: assetParts,
     files: manifestFiles.map(({ srcRoot, ...rest }) => rest),
+    cleanup: cfg.cleanup || [],
     components: cfg.components || []
   };
 

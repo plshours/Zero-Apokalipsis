@@ -19,6 +19,8 @@ const { PackUpdater } = require("./updater");
 // Манифест schema 2 (части + sha256 каждого файла + дельта). Старый
 // modpackManifestUrl остаётся фолбэком для schema 1.
 const PACK_MANIFEST_URLS = [
+  "https://github.com/plshours/Zero-Apokalipsis/releases/download/manifest/modpack_manifest.json",
+  "https://github.com/plshours/Zero-Apokalipsis/releases/download/v2.0.0-client/modpack_manifest.json",
   "https://github.com/plshours/Zero-Apokalipsis/releases/latest/download/modpack_manifest.json"
 ];
 

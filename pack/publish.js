@@ -156,9 +156,23 @@ async function main() {
   if (failures.length) throw new Error(`не залились: ${failures.join(", ")}`);
 
   if (!args.only || args.only === "manifest") {
-    const r = await uploadAsset(cfg.repo, cfg.tag, manifestItem.abs);
-    console.log(r.ok ? "↑ modpack_manifest.json — манифест обновлён" : `✗ манифест: ${r.error}`);
+    // стабильная точка входа для клиентов: релиз-указатель с фиксированным тегом.
+    // Помечен prerelease, чтобы не перетягивать на себя "latest" у клиентских сборок.
+    const mTag = cfg.manifestTag || "manifest";
+    const view = await run("gh", ["release", "view", mTag, "--repo", cfg.repo, "--json", "tagName"]);
+    if (view.code !== 0) {
+      const c = await run("gh", ["release", "create", mTag, "--repo", cfg.repo,
+        "--title", "Manifest", "--notes", "Указатель на актуальный modpack_manifest.json, обновляется publish.js",
+        "--prerelease"]);
+      if (c.code !== 0) throw new Error(`не создался релиз-указатель ${mTag}: ${c.err || c.out}`);
+      console.log(`создан релиз-указатель ${mTag}`);
+    }
+    const r = await uploadAsset(cfg.repo, mTag, manifestItem.abs);
+    console.log(r.ok ? `↑ modpack_manifest.json → релиз ${mTag}` : `✗ манифест: ${r.error}`);
     if (!r.ok) throw new Error("манифест не загрузился");
+
+    const r2 = await uploadAsset(cfg.repo, cfg.tag, manifestItem.abs);
+    console.log(r2.ok ? `↑ modpack_manifest.json → ${cfg.tag}` : `! копия в ${cfg.tag}: ${r2.error}`);
   }
 
   const totalSec = (Date.now() - startedAt) / 1000;
