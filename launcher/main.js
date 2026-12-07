@@ -13,7 +13,7 @@ const depsManager = require("./deps_manager");
 
 const SERVER_HOST = "5.182.4.101";
 const SERVER_PORT = 8193;
-const CEF_HTTP_PORT = 27915;
+const CEF_HTTP_PORT = Number(process.env.DH_CEF_PORT || 27915);
 
 const CONFIG_PATH = path.join(app.getPath("userData"), "launcher-config.json");
 
